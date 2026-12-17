@@ -61,6 +61,8 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
+  // 해시태그는 띄어쓰기로 나눈 글자 그대로 고칠 수 있게 따로 둔다
+  const [hashtagText, setHashtagText] = useState("");
   // 결과 칸의 분량 안내는, 글 종류를 나중에 바꿔도 초안을 만든 종류 기준으로 보여 준다
   const [draftType, setDraftType] = useState<DocType>("sns");
   const [warnings, setWarnings] = useState<string[]>([]);
@@ -134,6 +136,7 @@ export default function Home() {
         setError(data.error ?? "글을 만들지 못했어요.");
       } else {
         setDraft(data.draft);
+        setHashtagText(data.draft.hashtags.join(" "));
         setDraftType(type);
         setWarnings(data.warnings ?? []);
       }
@@ -152,11 +155,23 @@ export default function Home() {
     return parts.join("\n\n");
   }
 
-  async function copyDraft() {
+  // 결과 칸에서 고친 내용을 반영한 초안 (복사와 글자 수는 이 값 기준)
+  const editedDraft: Draft | null = draft
+    ? { ...draft, hashtags: hashtagText.split(/\s+/).filter(Boolean) }
+    : null;
+
+  // 결과 칸에서 직접 고치면 바로 반영하고, "복사했어요" 표시는 다시 "복사"로 돌린다
+  function editDraft(change: Partial<Draft>) {
     if (!draft) return;
+    setDraft({ ...draft, ...change });
+    setCopied("");
+  }
+
+  async function copyDraft() {
+    if (!editedDraft) return;
     // 브라우저가 복사를 막는 경우도 있어서, 실패하면 직접 복사하라고 알려 준다
     try {
-      await navigator.clipboard.writeText(draftText(draft));
+      await navigator.clipboard.writeText(draftText(editedDraft));
       setCopied("ok");
     } catch {
       setCopied("fail");
@@ -302,16 +317,39 @@ export default function Home() {
           <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-200">{error}</p>
         )}
 
-        {draft && (
+        {draft && editedDraft && (
           <div className="mt-5 rounded-xl bg-zinc-50 p-4 dark:bg-zinc-900">
-            {draft.subject && <p className="mb-2 text-sm font-semibold">제목: {draft.subject}</p>}
-            <p className="whitespace-pre-wrap text-sm leading-6">{draft.body}</p>
-            {draft.hashtags.length > 0 && (
-              <p className="mt-3 text-sm text-blue-700 dark:text-blue-300">{draft.hashtags.join(" ")}</p>
+            {/* PRD 4번 흐름 "확인 후 필요한 부분만 수정 → 복사": 결과 칸에서 바로 고친 뒤 복사한다 */}
+            <p className="mb-3 text-xs text-zinc-500">고칠 부분이 있으면 여기서 바로 고친 뒤 복사하세요.</p>
+            {draftType === "email" && (
+              <label className="mb-3 block text-sm">
+                <span className="font-semibold">제목</span>
+                <input className={`${inputClass} mt-1`} value={draft.subject}
+                  onChange={(e) => editDraft({ subject: e.target.value })} />
+              </label>
+            )}
+            <label className="block text-sm">
+              <span className="font-semibold">본문</span>
+              <textarea className={`${inputClass} mt-1 leading-6`}
+                rows={Math.max(6, draft.body.split("\n").length + 2)}
+                value={draft.body} onChange={(e) => editDraft({ body: e.target.value })} />
+            </label>
+            {draftType === "sns" && (
+              <label className="mt-3 block text-sm">
+                <span className="font-semibold">해시태그</span>
+                <input className={`${inputClass} mt-1 text-blue-700 dark:text-blue-300`} value={hashtagText}
+                  onChange={(e) => { setHashtagText(e.target.value); setCopied(""); }} />
+              </label>
             )}
             <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-zinc-500">
-              <span>본문 {bodyLength}/{draftLimit.body}자</span>
-              {draftType === "sns" && <span>해시태그 {draft.hashtags.length}/{draftLimit.hashtags}개</span>}
+              <span className={bodyLength > draftLimit.body ? "font-semibold text-red-600" : ""}>
+                본문 {bodyLength}/{draftLimit.body}자
+              </span>
+              {draftType === "sns" && (
+                <span className={editedDraft.hashtags.length > draftLimit.hashtags ? "font-semibold text-red-600" : ""}>
+                  해시태그 {editedDraft.hashtags.length}/{draftLimit.hashtags}개
+                </span>
+              )}
               <button type="button" onClick={copyDraft}
                 className="ml-auto rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-900 hover:bg-white dark:border-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-800">
                 {copied === "ok" ? "복사했어요" : copied === "fail" ? "복사가 막혔어요. 글을 직접 선택해 복사해 주세요" : "복사"}
