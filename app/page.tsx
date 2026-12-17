@@ -5,6 +5,7 @@ import {
   DOC_LABELS,
   DOC_TYPES,
   EMPTY_PROFILE,
+  INPUT_MAX,
   LIMITS,
   TARGETS,
   missingRequired,
@@ -171,17 +172,17 @@ export default function Home() {
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <label className="block text-sm">
             <span className="font-medium">청소 주기 <span className="text-red-600">*</span></span>
-            <input className={`${inputClass} mt-1`} placeholder="예: 주 2회 / 매일 야간"
+            <input className={`${inputClass} mt-1`} placeholder="예: 주 2회 / 매일 야간" maxLength={INPUT_MAX.cycle}
               value={profile.cycle} onChange={(e) => update("cycle", e.target.value)} />
           </label>
           <label className="block text-sm">
             <span className="font-medium">가격 <span className="text-red-600">*</span></span>
-            <input className={`${inputClass} mt-1`} placeholder="예: 30평 기준 월 45만 원부터"
+            <input className={`${inputClass} mt-1`} placeholder="예: 30평 기준 월 45만 원부터" maxLength={INPUT_MAX.price}
               value={profile.price} onChange={(e) => update("price", e.target.value)} />
           </label>
           <label className="block text-sm">
             <span className="font-medium">지역 <span className="text-red-600">*</span></span>
-            <input className={`${inputClass} mt-1`} placeholder="예: 서울 강남·서초"
+            <input className={`${inputClass} mt-1`} placeholder="예: 서울 강남·서초" maxLength={INPUT_MAX.region}
               value={profile.region} onChange={(e) => update("region", e.target.value)} />
           </label>
           <fieldset className="text-sm">
@@ -200,12 +201,12 @@ export default function Home() {
           <label className="block text-sm sm:col-span-2">
             <span className="font-medium">강점</span>
             <textarea className={`${inputClass} mt-1`} rows={2}
-              placeholder="예: 의료기관 청소 경력 직원 배치, 청소 후 점검표 사진 전달"
+              placeholder="예: 의료기관 청소 경력 직원 배치, 청소 후 점검표 사진 전달" maxLength={INPUT_MAX.strengths}
               value={profile.strengths} onChange={(e) => update("strengths", e.target.value)} />
           </label>
           <label className="block text-sm sm:col-span-2">
             <span className="font-medium">원하는 말투</span>
-            <input className={`${inputClass} mt-1`} placeholder="예: 정중하고 신뢰감 있게"
+            <input className={`${inputClass} mt-1`} placeholder="예: 정중하고 신뢰감 있게" maxLength={INPUT_MAX.tone}
               value={profile.tone} onChange={(e) => update("tone", e.target.value)} />
           </label>
         </div>
@@ -266,7 +267,7 @@ export default function Home() {
 
           <label className="block text-sm">
             <span className="font-medium">상황 한 줄</span>
-            <input className={`${inputClass} mt-1`} placeholder="예: 개원 준비 중인 치과 대상, 첫 달 무료 점검"
+            <input className={`${inputClass} mt-1`} placeholder="예: 개원 준비 중인 치과 대상, 첫 달 무료 점검" maxLength={INPUT_MAX.situation}
               value={situation} onChange={(e) => setSituation(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && !loading) generate(); }} />
             <span className="mt-1 block text-xs text-zinc-500">고객 이름이나 연락처는 적지 마세요. 내용이 AI 서비스로 전송돼요.</span>

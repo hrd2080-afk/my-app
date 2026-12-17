@@ -60,6 +60,48 @@ export function missingRequired(p: Partial<ServiceProfile> | undefined): string[
   return missing;
 }
 
+// 요금 보호: 입력 칸마다 받을 수 있는 최대 글자 수 (아주 긴 글을 AI로 보내지 못하게 막는다)
+export const INPUT_MAX = {
+  cycle: 100,
+  price: 100,
+  region: 100,
+  strengths: 300,
+  tone: 100,
+  situation: 200,
+} as const;
+
+const INPUT_LABELS: Record<keyof typeof INPUT_MAX, string> = {
+  cycle: "청소 주기",
+  price: "가격",
+  region: "지역",
+  strengths: "강점",
+  tone: "원하는 말투",
+  situation: "상황",
+};
+
+// 글자 수 제한을 넘은 입력 칸 이름을 돌려준다
+export function tooLongInputs(p: Partial<ServiceProfile>, situation: string): string[] {
+  const values: Record<keyof typeof INPUT_MAX, unknown> = { ...p, situation } as never;
+  return (Object.keys(INPUT_MAX) as (keyof typeof INPUT_MAX)[])
+    .filter((key) => typeof values[key] === "string" && [...(values[key] as string)].length > INPUT_MAX[key])
+    .map((key) => `${INPUT_LABELS[key]}(${INPUT_MAX[key]}자)`);
+}
+
+// 요금 보호: 정해진 시간 안에 같은 사람(key)이 부를 수 있는 횟수를 센다
+export function createRateLimiter(limit: number, windowMs: number) {
+  const hits = new Map<string, number[]>();
+  return function allow(key: string, now: number = Date.now()): boolean {
+    const recent = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
+    if (recent.length >= limit) {
+      hits.set(key, recent);
+      return false;
+    }
+    recent.push(now);
+    hits.set(key, recent);
+    return true;
+  };
+}
+
 // 분량 규칙을 넘은 부분을 사람이 읽을 문장으로 돌려준다
 export function limitProblems(type: DocType, d: Draft): string[] {
   const limit = LIMITS[type];

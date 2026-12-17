@@ -5,8 +5,10 @@ import {
   LIMITS,
   TARGET_FOCUS,
   TARGETS,
+  createRateLimiter,
   limitProblems,
   missingRequired,
+  tooLongInputs,
   type DocType,
   type Draft,
   type ServiceProfile,
@@ -14,8 +16,19 @@ import {
 } from "@/lib/salesmate";
 
 // API 키는 서버에서만 읽는다 (.env의 OPENAI_API_KEY, NEXT_PUBLIC_ 없이)
-const client = new OpenAI();
+// 키가 없을 때 서버가 바로 멈추지 않도록, 키를 확인한 뒤 처음 쓸 때 만든다
+let client: OpenAI | null = null;
+function getClient(): OpenAI {
+  client ??= new OpenAI();
+  return client;
+}
 const MODEL = "gpt-6.2-sol";
+// 한 번 답할 때 AI가 쓸 수 있는 최대 분량 (요금이 끝없이 늘지 않게)
+const MAX_OUTPUT_TOKENS = 4000;
+
+// 요금 보호: 한 사람은 10분에 10번, 서버 전체는 하루 100번까지만 AI를 부른다
+const perPerson = createRateLimiter(10, 10 * 60 * 1000);
+const perDay = createRateLimiter(100, 24 * 60 * 60 * 1000);
 
 const DRAFT_SCHEMA = {
   type: "object",
@@ -73,8 +86,9 @@ async function writeDraft(
     ? `상황: ${situation}\n\n직전 초안에 문제가 있었어요: ${feedback} 규칙에 맞게 다시 써 주세요.`
     : `상황: ${situation}`;
 
-  const response = await client.responses.create({
+  const response = await getClient().responses.create({
     model: MODEL,
+    max_output_tokens: MAX_OUTPUT_TOKENS,
     instructions: systemPrompt(profile, type, target),
     input: content,
     text: {
@@ -128,12 +142,25 @@ export async function POST(request: Request) {
   if (!situation) {
     return Response.json({ error: "상황을 한 줄 적어 주세요." }, { status: 400 });
   }
+  const tooLong = tooLongInputs(profile, situation);
+  if (tooLong.length > 0) {
+    return Response.json({ error: `${tooLong.join(", ")} 글자 수 제한을 넘었어요. 줄여서 다시 시도해 주세요.` }, { status: 400 });
+  }
 
   if (!process.env.OPENAI_API_KEY) {
     return Response.json(
       { error: "서버에 API 키가 없어요. .env 파일에 OPENAI_API_KEY를 넣고 서버를 다시 켜 주세요." },
       { status: 500 },
     );
+  }
+
+  // 요금 보호: 너무 자주 부르면 AI를 부르기 전에 막는다
+  const who = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  if (!perPerson(who)) {
+    return Response.json({ error: "짧은 시간에 너무 많이 요청했어요. 10분 뒤에 다시 시도해 주세요." }, { status: 429 });
+  }
+  if (!perDay("all")) {
+    return Response.json({ error: "오늘 쓸 수 있는 초안 횟수를 다 썼어요. 내일 다시 시도해 주세요." }, { status: 429 });
   }
 
   try {

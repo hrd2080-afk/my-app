@@ -1,7 +1,14 @@
 // PRD 5번 규칙을 검사하는 함수의 핵심 동작 테스트 (AI는 부르지 않는다)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EMPTY_PROFILE, limitProblems, missingRequired, type ServiceProfile } from "./salesmate.ts";
+import {
+  EMPTY_PROFILE,
+  createRateLimiter,
+  limitProblems,
+  missingRequired,
+  tooLongInputs,
+  type ServiceProfile,
+} from "./salesmate.ts";
 
 const fullProfile: ServiceProfile = {
   ...EMPTY_PROFILE,
@@ -38,4 +45,20 @@ test("must 2: 제안 메일은 제목이 없거나 본문이 600자를 넘으면
 test("must 2: 소개 문구는 150자를 넘으면 문제로 잡는다 (이모지도 한 글자로 센다)", () => {
   assert.deepEqual(limitProblems("intro", { subject: "", body: "😀".repeat(150), hashtags: [] }), []);
   assert.equal(limitProblems("intro", { subject: "", body: "가".repeat(151), hashtags: [] }).length, 1);
+});
+
+test("요금 보호: 상황 200자는 통과, 201자와 긴 강점은 막는다", () => {
+  assert.deepEqual(tooLongInputs(fullProfile, "가".repeat(200)), []);
+  assert.deepEqual(tooLongInputs({ ...fullProfile, strengths: "나".repeat(301) }, "가".repeat(201)), [
+    "강점(300자)",
+    "상황(200자)",
+  ]);
+});
+
+test("요금 보호: 10분에 10번까지만 허용하고, 시간이 지나면 다시 허용한다", () => {
+  const allow = createRateLimiter(10, 10 * 60 * 1000);
+  for (let i = 0; i < 10; i++) assert.equal(allow("a", 0), true);
+  assert.equal(allow("a", 1000), false);
+  assert.equal(allow("b", 1000), true);
+  assert.equal(allow("a", 10 * 60 * 1000), true);
 });
