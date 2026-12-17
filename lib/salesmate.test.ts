@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   EMPTY_PROFILE,
+  checkRequest,
   contentProblems,
   createRateLimiter,
   limitProblems,
@@ -73,4 +74,21 @@ test("내용 규칙: 지어낸 숫자·과장 표현·강조점 빠짐을 모두
   const problems = contentProblems(d, fullProfile, "개원 준비", "학원");
   assert.equal(problems.length, 3);
   assert.match(problems[0], /500/);
+});
+test("요청 검사: 등록하지 않은 대상과 빈 상황은 막고, 정상 요청은 통과", () => {
+  const base = { profile: fullProfile, type: "sns", target: "병원", situation: "개원 준비" };
+  assert.equal(checkRequest(base).ok, true);
+  assert.deepEqual(checkRequest({ ...base, target: "학원" }), { ok: false, error: "등록한 대상 고객 중 하나를 골라 주세요." });
+  assert.deepEqual(checkRequest({ ...base, situation: "   " }), { ok: false, error: "상황을 한 줄 적어 주세요." });
+});
+
+test("요청 검사: 글자가 아닌 값이 와도 서버가 멈추지 않고 빈 항목으로 안내", () => {
+  const result = checkRequest({ profile: { cycle: 123, price: null, region: "서울", targets: "병원" }, type: "sns" });
+  assert.equal(result.ok, false);
+  assert.deepEqual(!result.ok && result.missing, ["청소 주기", "가격", "대상 고객"]);
+});
+
+test("해시태그 규칙: 본문에 섞인 해시태그와 #이 빠진 해시태그를 잡는다", () => {
+  const problems = limitProblems("sns", { subject: "", body: "깨끗한 병원 #병원청소", hashtags: ["정기청소"] });
+  assert.equal(problems.length, 2);
 });

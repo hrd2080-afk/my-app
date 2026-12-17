@@ -60,6 +60,50 @@ export type Draft = {
   hashtags: string[];
 };
 
+// 어떤 모양의 값이 들어와도 안전한 서비스 정보로 바꾼다
+// (글자가 아닌 값은 빈칸으로, 대상 고객은 병원·사무실·학원만 남긴다)
+export function cleanProfile(raw: unknown): ServiceProfile {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const text = (v: unknown) => (typeof v === "string" ? v : "");
+  const targets = Array.isArray(r.targets) ? r.targets : [];
+  return {
+    cycle: text(r.cycle),
+    price: text(r.price),
+    region: text(r.region),
+    targets: TARGETS.filter((t) => targets.includes(t)),
+    strengths: text(r.strengths),
+    tone: text(r.tone),
+  };
+}
+
+export type DraftRequest = { profile: ServiceProfile; type: DocType; target: Target; situation: string };
+export type RequestCheck =
+  | { ok: true; value: DraftRequest }
+  | { ok: false; error: string; missing?: string[] };
+
+// 서버가 받은 요청을 검사한다. 통과하면 정리된 값을, 아니면 사람이 읽을 안내 문장을 돌려준다
+export function checkRequest(input: unknown): RequestCheck {
+  const r = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const profile = cleanProfile(r.profile);
+
+  // must 1 규칙: 필수 4항목 중 하나라도 비면 글을 쓰지 않고 빠진 항목을 알려 준다
+  const missing = missingRequired(profile);
+  if (missing.length > 0) {
+    return { ok: false, error: `서비스 정보에서 ${missing.join(", ")} 항목이 비어 있어 글을 쓰지 않았어요.`, missing };
+  }
+  const type = r.type as DocType;
+  if (!DOC_TYPES.includes(type)) return { ok: false, error: "글 종류를 골라 주세요." };
+  const target = r.target as Target;
+  if (!profile.targets.includes(target)) return { ok: false, error: "등록한 대상 고객 중 하나를 골라 주세요." };
+  const situation = typeof r.situation === "string" ? r.situation.trim() : "";
+  if (!situation) return { ok: false, error: "상황을 한 줄 적어 주세요." };
+  const tooLong = tooLongInputs(profile, situation);
+  if (tooLong.length > 0) {
+    return { ok: false, error: `${tooLong.join(", ")} 글자 수 제한을 넘었어요. 줄여서 다시 시도해 주세요.` };
+  }
+  return { ok: true, value: { profile, type, target, situation } };
+}
+
 // PRD 5번 must 1의 규칙: 필수 4항목 중 빠진 항목의 이름을 돌려준다
 export function missingRequired(p: Partial<ServiceProfile> | undefined): string[] {
   const missing: string[] = [];
@@ -121,6 +165,9 @@ export function limitProblems(type: DocType, d: Draft): string[] {
   if (d.hashtags.length > limit.hashtags) {
     problems.push(`해시태그가 ${d.hashtags.length}개로, ${limit.hashtags}개 제한을 넘었어요.`);
   }
+  // 해시태그는 hashtags 칸에만, 모두 #으로 시작해야 개수를 정확히 셀 수 있다
+  if (/#[^\s#]+/.test(d.body)) problems.push("본문에 해시태그가 섞여 있어요. 해시태그는 본문과 따로 적어야 해요.");
+  if (d.hashtags.some((h) => !h.trim().startsWith("#"))) problems.push("#이 빠진 해시태그가 있어요.");
   if (type === "email" && !d.subject.trim()) problems.push("메일 제목이 비어 있어요.");
   return problems;
 }

@@ -5,6 +5,7 @@ import {
   DOC_LABELS,
   DOC_TYPES,
   EMPTY_PROFILE,
+  cleanProfile,
   INPUT_MAX,
   LIMITS,
   TARGETS,
@@ -34,7 +35,8 @@ function subscribe(onChange: () => void) {
 function parseProfile(raw: string | null): ServiceProfile | null {
   if (!raw) return null;
   try {
-    return { ...EMPTY_PROFILE, ...JSON.parse(raw) } as ServiceProfile;
+    // 브라우저에 저장된 값이 이상한 모양이어도 안전한 값으로 바꿔 쓴다
+    return cleanProfile(JSON.parse(raw));
   } catch {
     return null;
   }
@@ -59,6 +61,8 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
+  // 결과 칸의 분량 안내는, 글 종류를 나중에 바꿔도 초안을 만든 종류 기준으로 보여 준다
+  const [draftType, setDraftType] = useState<DocType>("sns");
   const [warnings, setWarnings] = useState<string[]>([]);
   const [copied, setCopied] = useState<"" | "ok" | "fail">("");
 
@@ -122,11 +126,15 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ profile: saved, type, target: activeTarget, situation }),
       });
-      const data = await res.json();
-      if (!res.ok) {
+      // 서버가 정해진 형식(JSON)이 아닌 답을 주면 연결 문제가 아니라 서버 오류로 안내한다
+      const data = await res.json().catch(() => null);
+      if (!data) {
+        setError(`서버에서 예상하지 못한 오류(${res.status})가 났어요. 잠시 뒤 다시 시도해 주세요.`);
+      } else if (!res.ok) {
         setError(data.error ?? "글을 만들지 못했어요.");
       } else {
         setDraft(data.draft);
+        setDraftType(type);
         setWarnings(data.warnings ?? []);
       }
     } catch {
@@ -157,6 +165,7 @@ export default function Home() {
 
   const limit = LIMITS[type];
   const bodyLength = draft ? [...draft.body].length : 0;
+  const draftLimit = LIMITS[draftType];
 
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-5 py-10">
@@ -276,7 +285,10 @@ export default function Home() {
             <span className="font-medium">상황 한 줄</span>
             <input className={`${inputClass} mt-1`} placeholder="예: 개원 준비 중인 치과 대상, 첫 달 무료 점검" maxLength={INPUT_MAX.situation}
               value={situation} onChange={(e) => setSituation(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter" && !loading) generate(); }} />
+              onKeyDown={(e) => {
+                // 한글 입력 중(글자 조합 중)의 Enter는 무시해서 AI가 두 번 불리지 않게 한다
+                if (e.key === "Enter" && !e.nativeEvent.isComposing && !loading) generate();
+              }} />
             <span className="mt-1 block text-xs text-zinc-500">고객 이름이나 연락처는 적지 마세요. 내용이 AI 서비스로 전송돼요.</span>
           </label>
 
@@ -298,8 +310,8 @@ export default function Home() {
               <p className="mt-3 text-sm text-blue-700 dark:text-blue-300">{draft.hashtags.join(" ")}</p>
             )}
             <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-zinc-500">
-              <span>본문 {bodyLength}/{limit.body}자</span>
-              {type === "sns" && <span>해시태그 {draft.hashtags.length}/{limit.hashtags}개</span>}
+              <span>본문 {bodyLength}/{draftLimit.body}자</span>
+              {draftType === "sns" && <span>해시태그 {draft.hashtags.length}/{draftLimit.hashtags}개</span>}
               <button type="button" onClick={copyDraft}
                 className="ml-auto rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-900 hover:bg-white dark:border-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-800">
                 {copied === "ok" ? "복사했어요" : copied === "fail" ? "복사가 막혔어요. 글을 직접 선택해 복사해 주세요" : "복사"}

@@ -1,15 +1,12 @@
 import OpenAI from "openai";
 import {
   DOC_LABELS,
-  DOC_TYPES,
   LIMITS,
   TARGET_FOCUS,
-  TARGETS,
+  checkRequest,
   contentProblems,
   createRateLimiter,
   limitProblems,
-  missingRequired,
-  tooLongInputs,
   type DocType,
   type Draft,
   type ServiceProfile,
@@ -114,39 +111,19 @@ async function writeDraft(
 }
 
 export async function POST(request: Request) {
-  let input: { profile?: ServiceProfile; type?: DocType; target?: Target; situation?: string };
+  let input: unknown;
   try {
     input = await request.json();
   } catch {
     return Response.json({ error: "요청 형식이 올바르지 않아요." }, { status: 400 });
   }
 
-  // must 1 규칙: 필수 4항목 중 하나라도 비면 글을 쓰지 않고 빠진 항목을 알려 준다
-  const missing = missingRequired(input.profile);
-  if (missing.length > 0) {
-    return Response.json(
-      { error: `서비스 정보에서 ${missing.join(", ")} 항목이 비어 있어 글을 쓰지 않았어요.`, missing },
-      { status: 400 },
-    );
+  // 필수 항목, 글 종류, 대상, 상황, 글자 수를 한 번에 검사한다 (lib/salesmate.ts)
+  const checked = checkRequest(input);
+  if (!checked.ok) {
+    return Response.json({ error: checked.error, missing: checked.missing }, { status: 400 });
   }
-  const profile = input.profile as ServiceProfile;
-
-  const type = input.type;
-  if (!type || !DOC_TYPES.includes(type)) {
-    return Response.json({ error: "글 종류를 골라 주세요." }, { status: 400 });
-  }
-  const target = input.target;
-  if (!target || !TARGETS.includes(target) || !profile.targets.includes(target)) {
-    return Response.json({ error: "등록한 대상 고객 중 하나를 골라 주세요." }, { status: 400 });
-  }
-  const situation = input.situation?.trim() ?? "";
-  if (!situation) {
-    return Response.json({ error: "상황을 한 줄 적어 주세요." }, { status: 400 });
-  }
-  const tooLong = tooLongInputs(profile, situation);
-  if (tooLong.length > 0) {
-    return Response.json({ error: `${tooLong.join(", ")} 글자 수 제한을 넘었어요. 줄여서 다시 시도해 주세요.` }, { status: 400 });
-  }
+  const { profile, type, target, situation } = checked.value;
 
   if (!process.env.OPENAI_API_KEY) {
     return Response.json(
@@ -206,6 +183,8 @@ export async function POST(request: Request) {
     if (error instanceof SyntaxError) {
       return Response.json({ error: "AI 답변을 읽지 못했어요. 다시 시도해 주세요." }, { status: 502 });
     }
-    throw error;
+    // 예상하지 못한 오류도 화면이 읽을 수 있는 형식으로 돌려준다
+    console.error("예상하지 못한 오류:", error);
+    return Response.json({ error: "예상하지 못한 오류가 났어요. 잠시 뒤 다시 시도해 주세요." }, { status: 500 });
   }
 }
