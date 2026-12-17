@@ -3,6 +3,7 @@ import {
   DOC_LABELS,
   LIMITS,
   TARGET_FOCUS,
+  checkPasscode,
   checkRequest,
   contentProblems,
   createRateLimiter,
@@ -27,6 +28,11 @@ const MAX_OUTPUT_TOKENS = 4000;
 // 요금 보호: 한 사람은 10분에 10번, 서버 전체는 하루 100번까지만 AI를 부른다
 const perPerson = createRateLimiter(10, 10 * 60 * 1000);
 const perDay = createRateLimiter(100, 24 * 60 * 60 * 1000);
+// 비밀번호를 마구 넣어 맞히지 못하게, 틀린 시도는 한 사람당 10분에 10번까지만 받는다
+const wrongPasscode = createRateLimiter(10, 10 * 60 * 1000);
+
+// 배포본(Vercel 또는 npm run build/start)에서는 접속 비밀번호가 반드시 있어야 한다
+const PASSCODE_REQUIRED = process.env.VERCEL === "1" || process.env.NODE_ENV === "production";
 
 const DRAFT_SCHEMA = {
   type: "object",
@@ -111,6 +117,21 @@ async function writeDraft(
 }
 
 export async function POST(request: Request) {
+  const who = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+
+  // 요금 보호: 접속 비밀번호가 맞아야만 AI를 부른다 (화면이 아니라 서버에서 확인)
+  const passcode = checkPasscode(process.env.APP_PASSCODE, request.headers.get("x-app-passcode"), PASSCODE_REQUIRED);
+  if (passcode === "not-configured") {
+    console.error("APP_PASSCODE 환경 변수가 없어 AI 호출을 막았어요.");
+    return Response.json({ error: "서버에 접속 비밀번호가 설정되지 않아 지금은 글을 만들 수 없어요." }, { status: 503 });
+  }
+  if (passcode === "wrong") {
+    if (!wrongPasscode(who)) {
+      return Response.json({ error: "비밀번호를 너무 많이 틀렸어요. 10분 뒤에 다시 시도해 주세요." }, { status: 429 });
+    }
+    return Response.json({ error: "접속 비밀번호가 맞지 않아요. 화면 위쪽의 접속 비밀번호를 확인해 주세요." }, { status: 401 });
+  }
+
   let input: unknown;
   try {
     input = await request.json();
@@ -133,7 +154,6 @@ export async function POST(request: Request) {
   }
 
   // 요금 보호: 너무 자주 부르면 AI를 부르기 전에 막는다
-  const who = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
   if (!perPerson(who)) {
     return Response.json({ error: "짧은 시간에 너무 많이 요청했어요. 10분 뒤에 다시 시도해 주세요." }, { status: 429 });
   }

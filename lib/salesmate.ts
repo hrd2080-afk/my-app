@@ -141,10 +141,34 @@ export function tooLongInputs(p: Partial<ServiceProfile>, situation: string): st
     .map((key) => `${INPUT_LABELS[key]}(${INPUT_MAX[key]}자)`);
 }
 
+// 요금 보호: 접속 비밀번호 확인 결과
+// - 배포본(required=true)은 비밀번호가 설정돼 있지 않으면 아예 막는다 (설정을 잊어도 열리지 않게)
+// - 내 컴퓨터 개발 서버는 .env에 APP_PASSCODE를 넣었을 때만 확인한다
+export type PasscodeResult = "ok" | "not-configured" | "wrong";
+export function checkPasscode(expected: string | undefined, given: string | null, required: boolean): PasscodeResult {
+  const secret = expected?.trim() ?? "";
+  if (!secret) return required ? "not-configured" : "ok";
+  const input = given?.trim() ?? "";
+  // 글자를 하나씩 끝까지 비교해, 응답 시간으로 비밀번호를 짐작하지 못하게 한다
+  let diff = secret.length ^ input.length;
+  for (let i = 0; i < secret.length; i++) {
+    diff |= secret.charCodeAt(i) ^ (input.charCodeAt(i) || 0);
+  }
+  return diff === 0 ? "ok" : "wrong";
+}
+
 // 요금 보호: 정해진 시간 안에 같은 사람(key)이 부를 수 있는 횟수를 센다
-export function createRateLimiter(limit: number, windowMs: number) {
+// maxKeys: 기억하는 사람 수의 상한 (가짜 주소를 계속 바꿔 보내 메모리가 끝없이 늘지 않게)
+export function createRateLimiter(limit: number, windowMs: number, maxKeys = 5000) {
   const hits = new Map<string, number[]>();
   return function allow(key: string, now: number = Date.now()): boolean {
+    if (!hits.has(key) && hits.size >= maxKeys) {
+      // 시간이 지난 기록부터 지우고, 그래도 가득 차 있으면 가장 오래된 사람부터 지운다
+      for (const [k, times] of hits) {
+        if (times.every((t) => now - t >= windowMs)) hits.delete(k);
+      }
+      while (hits.size >= maxKeys) hits.delete(hits.keys().next().value as string);
+    }
     const recent = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
     if (recent.length >= limit) {
       hits.set(key, recent);

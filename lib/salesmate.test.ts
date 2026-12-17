@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   EMPTY_PROFILE,
+  checkPasscode,
   checkRequest,
   contentProblems,
   createRateLimiter,
@@ -91,4 +92,19 @@ test("요청 검사: 글자가 아닌 값이 와도 서버가 멈추지 않고 �
 test("해시태그 규칙: 본문에 섞인 해시태그와 #이 빠진 해시태그를 잡는다", () => {
   const problems = limitProblems("sns", { subject: "", body: "깨끗한 병원 #병원청소", hashtags: ["정기청소"] });
   assert.equal(problems.length, 2);
+});
+test("접속 비밀번호: 배포본은 설정이 없으면 막고, 맞을 때만 통과", () => {
+  assert.equal(checkPasscode(undefined, "아무거나", true), "not-configured");
+  assert.equal(checkPasscode("", null, false), "ok");
+  assert.equal(checkPasscode("clean-2026", "clean-2026", true), "ok");
+  assert.equal(checkPasscode("clean-2026", "clean-2025", true), "wrong");
+  assert.equal(checkPasscode("clean-2026", null, false), "wrong");
+  assert.equal(checkPasscode("clean-2026", "clean-20261", true), "wrong");
+});
+
+test("요금 보호: 가짜 주소를 계속 바꿔도 기억하는 사람 수는 상한을 넘지 않는다", () => {
+  const allow = createRateLimiter(1, 60_000, 3);
+  for (let i = 0; i < 100; i++) assert.equal(allow(`가짜${i}`, 0), true);
+  // 상한 3명만 기억하므로, 가장 최근 사람은 여전히 막힌다
+  assert.equal(allow("가짜99", 0), false);
 });

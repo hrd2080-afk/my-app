@@ -10,7 +10,7 @@
 
 - 기술 스택은 PRD 8번에 정한 대로 **Next.js로 고정**한다. 다른 프레임워크로 바꾸거나 마이그레이션을 제안하지 않는다.
 - 배포는 **Vercel**을 사용한다. 배포 주소: https://my-app-dusky-zeta-21.vercel.app (Vercel 팀 `hrd2080-5834s-projects`, 프로젝트 `my-app`)
-- AI 글 작성은 OpenAI SDK(`openai`, 모델 `gpt-6.2-sol`)로 서버 쪽 코드에서만 호출한다. 키 이름은 `OPENAI_API_KEY`이며 `NEXT_PUBLIC_`을 붙이지 않는다. (Anthropic 크레딧이 없어 Claude API에서 바꿨다)
+- AI 글 작성은 OpenAI SDK(`openai`, 모델 `gpt-6.2-sol`)로 서버 쪽 코드에서만 호출한다. 키 이름은 `OPENAI_API_KEY`이며 `NEXT_PUBLIC_`을 붙이지 않는다. 배포본은 접속 비밀번호 `APP_PASSCODE`도 환경 변수로 있어야 AI를 부를 수 있다. (Anthropic 크레딧이 없어 Claude API에서 바꿨다)
 - 이 Next.js 버전은 예전과 다른 점이 많으므로, 코드를 쓰기 전에 `node_modules/next/dist/docs/`의 관련 문서를 확인한다 (AGENTS.md 참고).
 
 ## 폴더 구조

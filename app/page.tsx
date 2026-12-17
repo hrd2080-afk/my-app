@@ -18,6 +18,8 @@ import {
 
 const STORAGE_KEY = "salesmate.profile";
 const STORAGE_EVENT = "salesmate-profile-saved";
+// 접속 비밀번호도 이 브라우저에만 기억해 두고, 글을 만들 때 서버로 함께 보낸다
+const PASSCODE_KEY = "salesmate.passcode";
 
 const inputClass =
   "w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:focus:border-zinc-100";
@@ -49,6 +51,13 @@ export default function Home() {
     () => null,
   );
   const saved = useMemo(() => parseProfile(savedRaw), [savedRaw]);
+  const passcode =
+    useSyncExternalStore(subscribe, () => localStorage.getItem(PASSCODE_KEY), () => null) ?? "";
+
+  function updatePasscode(value: string) {
+    localStorage.setItem(PASSCODE_KEY, value);
+    window.dispatchEvent(new Event(STORAGE_EVENT));
+  }
   // 입력 중인 값. 아직 손대지 않았으면 저장된 값을 보여 준다
   const [edits, setEdits] = useState<ServiceProfile | null>(null);
   const profile = edits ?? saved ?? EMPTY_PROFILE;
@@ -125,7 +134,7 @@ export default function Home() {
     try {
       const res = await fetch("/api/generate", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-app-passcode": passcode },
         body: JSON.stringify({ profile: saved, type, target: activeTarget, situation }),
       });
       // 서버가 정해진 형식(JSON)이 아닌 답을 주면 연결 문제가 아니라 서버 오류로 안내한다
@@ -254,6 +263,15 @@ export default function Home() {
       {/* must 2. 글 종류별 초안 작성 */}
       <section className="rounded-2xl border border-zinc-200 p-5 dark:border-zinc-800">
         <h2 className="text-lg font-semibold">2. 초안 작성</h2>
+
+        <label className="mt-3 block text-sm">
+          <span className="font-medium">접속 비밀번호</span>
+          <input type="password" autoComplete="current-password" className={`${inputClass} mt-1 max-w-xs`}
+            value={passcode} onChange={(e) => updatePasscode(e.target.value)} />
+          <span className="mt-1 block text-xs text-zinc-500">
+            배포 주소에서 AI를 쓰려면 필요해요. 이 브라우저에만 기억돼요.
+          </span>
+        </label>
 
         {missingSaved.length > 0 && (
           <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">
