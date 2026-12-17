@@ -131,6 +131,9 @@
 - Vercel에 배포할 때는 Vercel의 환경 변수 설정에 키를 직접 입력한다.
 - 키가 노출되면 바로 폐기하고 새로 발급한다.
 
+**보안 헤더**
+- 모든 응답에 보안 헤더(Content-Security-Policy `frame-ancestors 'none'`, X-Frame-Options, X-Content-Type-Options 등)를 붙여, 다른 사이트가 앱을 액자(iframe)로 띄워 클릭을 속이지 못하게 한다.
+
 ## 8. 기술 스택
 *개발에 사용할 도구 모음을 적는 칸 (이 과정에서는 Next.js로 고정)*
 
