@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import OpenAI from "openai";
 import {
   DOC_LABELS,
   DOC_TYPES,
@@ -13,8 +13,9 @@ import {
   type Target,
 } from "@/lib/salesmate";
 
-// API 키는 서버에서만 읽는다 (.env의 ANTHROPIC_API_KEY, NEXT_PUBLIC_ 없이)
-const client = new Anthropic();
+// API 키는 서버에서만 읽는다 (.env의 OPENAI_API_KEY, NEXT_PUBLIC_ 없이)
+const client = new OpenAI();
+const MODEL = "gpt-6.2-sol";
 
 const DRAFT_SCHEMA = {
   type: "object",
@@ -72,25 +73,22 @@ async function writeDraft(
     ? `상황: ${situation}\n\n직전 초안에 문제가 있었어요: ${feedback} 규칙에 맞게 다시 써 주세요.`
     : `상황: ${situation}`;
 
-  const response = await client.beta.messages.create({
-    model: "claude-opus-5-5",
-    max_tokens: 16000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    output_config: {
-      effort: "medium",
-      format: { type: "json_schema", schema: DRAFT_SCHEMA },
+  const response = await client.responses.create({
+    model: MODEL,
+    instructions: systemPrompt(profile, type, target),
+    input: content,
+    text: {
+      format: { type: "json_schema", name: "draft", schema: DRAFT_SCHEMA, strict: true },
     },
-    system: systemPrompt(profile, type, target),
-    messages: [{ role: "user", content }],
   });
 
-  if (response.stop_reason === "refusal") return { refusal: true };
+  // AI가 글쓰기를 거절하면 답 안에 refusal 조각이 들어온다
+  const refused = response.output.some(
+    (item) => item.type === "message" && item.content.some((part) => part.type === "refusal"),
+  );
+  if (refused) return { refusal: true };
 
-  const text = response.content
-    .map((block) => (block.type === "text" ? block.text : ""))
-    .join("");
-  const parsed = JSON.parse(text) as Draft;
+  const parsed = JSON.parse(response.output_text) as Draft;
   return {
     draft: {
       subject: type === "email" ? parsed.subject : "",
@@ -131,9 +129,9 @@ export async function POST(request: Request) {
     return Response.json({ error: "상황을 한 줄 적어 주세요." }, { status: 400 });
   }
 
-  if (!process.env.ANTHROPIC_API_KEY) {
+  if (!process.env.OPENAI_API_KEY) {
     return Response.json(
-      { error: "서버에 API 키가 없어요. .env 파일에 ANTHROPIC_API_KEY를 넣고 서버를 다시 켜 주세요." },
+      { error: "서버에 API 키가 없어요. .env 파일에 OPENAI_API_KEY를 넣고 서버를 다시 켜 주세요." },
       { status: 500 },
     );
   }
@@ -156,22 +154,24 @@ export async function POST(request: Request) {
 
     return Response.json({ draft: result.draft, warnings: problems });
   } catch (error) {
-    if (error instanceof Anthropic.AuthenticationError) {
-      return Response.json({ error: "API 키가 올바르지 않아요. .env의 ANTHROPIC_API_KEY를 확인해 주세요." }, { status: 500 });
-    }
-    if (error instanceof Anthropic.RateLimitError) {
-      return Response.json({ error: "요청이 많아 잠시 막혔어요. 조금 뒤에 다시 시도해 주세요." }, { status: 429 });
-    }
-    if (error instanceof Anthropic.APIError) {
+    if (error instanceof OpenAI.APIError) {
       // 원인을 찾을 수 있게 서버 기록에만 남긴다 (화면에는 짧은 안내만 보여 준다)
       console.error("AI 서비스 오류:", error.status, error.message);
-      // 크레딧 부족은 다시 시도해도 안 되므로 해야 할 일을 바로 알려 준다
-      if (error.message.includes("credit balance")) {
-        return Response.json(
-          { error: "AI 사용 크레딧이 부족해요. Claude Console(platform.claude.com)의 Billing에서 크레딧을 충전한 뒤 다시 시도해 주세요." },
-          { status: 402 },
-        );
-      }
+    }
+    if (error instanceof OpenAI.AuthenticationError) {
+      return Response.json({ error: "API 키가 올바르지 않아요. .env의 OPENAI_API_KEY를 확인해 주세요." }, { status: 500 });
+    }
+    // 잔액 부족은 다시 시도해도 안 되므로 해야 할 일을 바로 알려 준다
+    if (error instanceof OpenAI.RateLimitError && error.code === "insufficient_quota") {
+      return Response.json(
+        { error: "AI 사용 잔액이 부족해요. OpenAI 플랫폼(platform.openai.com)의 Billing에서 충전한 뒤 다시 시도해 주세요." },
+        { status: 402 },
+      );
+    }
+    if (error instanceof OpenAI.RateLimitError) {
+      return Response.json({ error: "요청이 많아 잠시 막혔어요. 조금 뒤에 다시 시도해 주세요." }, { status: 429 });
+    }
+    if (error instanceof OpenAI.APIError) {
       return Response.json({ error: `AI 서비스 오류(${error.status})가 났어요. 잠시 뒤 다시 시도해 주세요.` }, { status: 502 });
     }
     if (error instanceof SyntaxError) {

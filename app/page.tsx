@@ -59,7 +59,7 @@ export default function Home() {
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"" | "ok" | "fail">("");
 
   const savedTargets = saved?.targets ?? [];
   // 고른 대상이 저장된 대상에 없으면 저장된 첫 번째 대상을 쓴다
@@ -96,7 +96,7 @@ export default function Home() {
     setError("");
     setDraft(null);
     setWarnings([]);
-    setCopied(false);
+    setCopied("");
 
     // must 1 규칙: 필수 항목이 비어 있으면 글을 쓰지 않고 빠진 항목을 알려 준다
     if (missingSaved.length > 0) {
@@ -139,8 +139,13 @@ export default function Home() {
 
   async function copyDraft() {
     if (!draft) return;
-    await navigator.clipboard.writeText(draftText(draft));
-    setCopied(true);
+    // 브라우저가 복사를 막는 경우도 있어서, 실패하면 직접 복사하라고 알려 준다
+    try {
+      await navigator.clipboard.writeText(draftText(draft));
+      setCopied("ok");
+    } catch {
+      setCopied("fail");
+    }
   }
 
   const limit = LIMITS[type];
@@ -289,7 +294,7 @@ export default function Home() {
               {type === "sns" && <span>해시태그 {draft.hashtags.length}/{limit.hashtags}개</span>}
               <button type="button" onClick={copyDraft}
                 className="ml-auto rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-900 hover:bg-white dark:border-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-800">
-                {copied ? "복사했어요" : "복사"}
+                {copied === "ok" ? "복사했어요" : copied === "fail" ? "복사가 막혔어요. 글을 직접 선택해 복사해 주세요" : "복사"}
               </button>
             </div>
             {warnings.length > 0 && (
