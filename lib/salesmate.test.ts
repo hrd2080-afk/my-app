@@ -1,0 +1,41 @@
+// PRD 5번 규칙을 검사하는 함수의 핵심 동작 테스트 (AI는 부르지 않는다)
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { EMPTY_PROFILE, limitProblems, missingRequired, type ServiceProfile } from "./salesmate.ts";
+
+const fullProfile: ServiceProfile = {
+  ...EMPTY_PROFILE,
+  cycle: "주 2회",
+  price: "30평 기준 월 45만 원부터",
+  region: "서울 강남·서초",
+  targets: ["병원"],
+};
+
+test("must 1: 필수 4항목이 모두 있으면 빠진 항목이 없다", () => {
+  assert.deepEqual(missingRequired(fullProfile), []);
+});
+
+test("must 1: 비어 있거나 공백뿐인 필수 항목을 모두 찾아낸다", () => {
+  assert.deepEqual(missingRequired({ ...fullProfile, price: "   ", targets: [] }), ["가격", "대상 고객"]);
+  assert.deepEqual(missingRequired(undefined), ["청소 주기", "가격", "지역", "대상 고객"]);
+});
+
+test("must 2: SNS 글은 본문 300자와 해시태그 5개까지 통과한다", () => {
+  const draft = { subject: "", body: "가".repeat(300), hashtags: ["#1", "#2", "#3", "#4", "#5"] };
+  assert.deepEqual(limitProblems("sns", draft), []);
+});
+
+test("must 2: SNS 글이 301자이거나 해시태그가 6개면 문제로 잡는다", () => {
+  const draft = { subject: "", body: "가".repeat(301), hashtags: ["#1", "#2", "#3", "#4", "#5", "#6"] };
+  assert.equal(limitProblems("sns", draft).length, 2);
+});
+
+test("must 2: 제안 메일은 제목이 없거나 본문이 600자를 넘으면 문제로 잡는다", () => {
+  assert.deepEqual(limitProblems("email", { subject: "제목", body: "가".repeat(600), hashtags: [] }), []);
+  assert.equal(limitProblems("email", { subject: " ", body: "가".repeat(601), hashtags: [] }).length, 2);
+});
+
+test("must 2: 소개 문구는 150자를 넘으면 문제로 잡는다 (이모지도 한 글자로 센다)", () => {
+  assert.deepEqual(limitProblems("intro", { subject: "", body: "😀".repeat(150), hashtags: [] }), []);
+  assert.equal(limitProblems("intro", { subject: "", body: "가".repeat(151), hashtags: [] }).length, 1);
+});
