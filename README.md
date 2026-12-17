@@ -1,36 +1,78 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 세일즈메이트 (SalesMate)
 
-## Getting Started
+병원·사무실·학원 **정기청소 서비스**의 영업·마케팅 글 초안을 AI가 빠르게 써 주는 웹 앱입니다.
+청소 주기·가격·지역 같은 서비스 정보를 한 번 저장해 두면, 상황 한 줄만 적어서 제안 메일, SNS 홍보 글, 서비스 소개 문구 초안을 만들 수 있습니다.
 
-First, run the development server:
+- 배포 주소: https://my-app-dusky-zeta-21.vercel.app
+- 기획서: [PRD.md](PRD.md)
+- 마무리 계획과 성공 기준: [PLAN.md](PLAN.md)
+
+## 누가, 왜 쓰나요
+
+정기청소 서비스의 영업·마케팅을 혼자 맡은 담당자가 글을 매번 처음부터 쓰느라 시간이 오래 걸리고, 가격·주기 같은 정보를 빠뜨리는 문제를 줄이려고 만들었습니다. 글 1편 작성 시간을 약 30분에서 5분 이내로 줄이는 것이 목표입니다.
+
+## 주요 기능
+
+1. **서비스 정보 등록**
+   - 청소 주기, 가격, 지역, 대상 고객(병원·사무실·학원)은 필수, 강점과 말투는 선택입니다.
+   - 정보는 지금 쓰는 브라우저에만 저장됩니다. 서버나 데이터베이스에는 저장하지 않습니다.
+   - 필수 항목이 비어 있으면 글을 쓰지 않고, 빠진 항목을 알려 줍니다.
+2. **글 종류별 초안 작성**
+   - SNS 홍보 글(300자 이내, 해시태그 5개 이하), 제안 메일(제목 1개 + 600자 이내), 서비스 소개 문구(150자 이내)를 만듭니다.
+   - 대상별 강조점을 넣습니다. 병원은 위생·감염 관리, 사무실은 업무 시간 외 청소, 학원은 수업 일정에 맞춘 시간입니다.
+   - 입력하지 않은 숫자나 "국내 최고" 같은 과장 표현은 쓰지 않도록 하고, 앱이 결과를 직접 다시 검사합니다.
+   - 결과는 화면에서 바로 고칠 수 있고, 글자 수가 실시간으로 표시되며, 버튼 하나로 복사할 수 있습니다.
+
+## 사용 방법
+
+1. "서비스 정보 등록"에 정보를 입력하고 **저장**을 누릅니다.
+2. "초안 작성"에서 **접속 비밀번호**를 입력합니다. 배포 주소에서 AI를 쓸 때 필요합니다.
+3. 글 종류와 이번 글의 대상을 고르고, 상황을 한 줄 적은 뒤 **초안 만들기**를 누릅니다.
+4. 결과를 확인하고 필요한 부분을 고친 다음 **복사**해서 메일이나 SNS에 붙여 넣습니다.
+
+## 기술 스택
+
+| 도구 | 역할 |
+|---|---|
+| Next.js 16 (App Router) | 화면과 서버 API(`/api/generate`)를 한 프로젝트에서 처리 |
+| OpenAI API (`openai` SDK) | 홍보 글 초안 작성 (서버에서만 호출) |
+| 브라우저 저장소 (localStorage) | 서비스 정보 보관 (데이터베이스 없음) |
+| Tailwind CSS | 화면 꾸미기 |
+| Vercel | 배포 |
+
+## 폴더 구조
+
+| 경로 | 역할 |
+|---|---|
+| `app/page.tsx` | 화면 (서비스 정보 등록, 초안 작성, 결과 편집·복사) |
+| `app/api/generate/route.ts` | AI에게 초안을 요청하는 서버 API |
+| `lib/salesmate.ts` | 화면과 서버가 함께 쓰는 규칙 (필수 항목, 분량, 내용 검사, 요금 보호) |
+| `lib/salesmate.test.ts` | 규칙 자동 테스트 |
+
+## 내 컴퓨터에서 실행하기
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev      # 개발 서버 실행
+npm test         # 규칙 테스트
+npm run lint     # 코드 검사
+npm run build    # 배포용 빌드 확인
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+프로젝트 폴더에 `.env` 파일을 만들고 아래 값을 넣어야 합니다. `.env`는 GitHub에 올리지 않습니다.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```
+OPENAI_API_KEY=발급받은_OpenAI_API_키
+APP_PASSCODE=정한_접속_비밀번호   # 개발 서버에서는 선택, 배포본에서는 필수
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## 보안과 비용 보호
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- API 키는 서버 코드에서만 읽고, 이름에 `NEXT_PUBLIC_`을 붙이지 않아 브라우저에 드러나지 않습니다.
+- 배포본은 접속 비밀번호(`APP_PASSCODE`)가 맞을 때만 AI를 부릅니다. 이 값이 설정되지 않은 배포본은 AI를 아예 막습니다.
+- 다음 제한도 둡니다.
+  - 입력 글자 수
+  - 호출 횟수: 한 사람 10분에 10번, 하루 100번
+  - 틀린 비밀번호 시도
+  - AI 답변 분량
+- 고객 이름, 연락처, 환자 정보 같은 개인정보는 입력하지 않습니다. 입력한 내용은 AI 서비스로 전송됩니다.
