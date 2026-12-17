@@ -163,6 +163,15 @@ export async function POST(request: Request) {
       return Response.json({ error: "요청이 많아 잠시 막혔어요. 조금 뒤에 다시 시도해 주세요." }, { status: 429 });
     }
     if (error instanceof Anthropic.APIError) {
+      // 원인을 찾을 수 있게 서버 기록에만 남긴다 (화면에는 짧은 안내만 보여 준다)
+      console.error("AI 서비스 오류:", error.status, error.message);
+      // 크레딧 부족은 다시 시도해도 안 되므로 해야 할 일을 바로 알려 준다
+      if (error.message.includes("credit balance")) {
+        return Response.json(
+          { error: "AI 사용 크레딧이 부족해요. Claude Console(platform.claude.com)의 Billing에서 크레딧을 충전한 뒤 다시 시도해 주세요." },
+          { status: 402 },
+        );
+      }
       return Response.json({ error: `AI 서비스 오류(${error.status})가 났어요. 잠시 뒤 다시 시도해 주세요.` }, { status: 502 });
     }
     if (error instanceof SyntaxError) {
