@@ -68,6 +68,8 @@ export default function Home() {
     target && savedTargets.includes(target) ? target : (savedTargets[0] ?? "");
 
   const missingNow = missingRequired(profile);
+  // 고친 내용을 아직 저장하지 않았는지 (저장하지 않으면 초안은 예전 정보로 쓰이기 때문)
+  const unsaved = edits !== null && JSON.stringify(edits) !== JSON.stringify(saved ?? EMPTY_PROFILE);
   const missingSaved = missingRequired(saved ?? undefined);
 
   function update<K extends keyof ServiceProfile>(key: K, value: ServiceProfile[K]) {
@@ -99,6 +101,10 @@ export default function Home() {
     setWarnings([]);
     setCopied("");
 
+    if (unsaved) {
+      setError("서비스 정보를 고친 내용이 아직 저장되지 않았어요. 위의 '저장'을 먼저 눌러 주세요.");
+      return;
+    }
     // must 1 규칙: 필수 항목이 비어 있으면 글을 쓰지 않고 빠진 항목을 알려 준다
     if (missingSaved.length > 0) {
       setError(`서비스 정보에서 ${missingSaved.join(", ")} 항목을 먼저 채우고 저장해 주세요.`);
@@ -217,6 +223,7 @@ export default function Home() {
             저장
           </button>
           {savedNote && <span className="text-sm text-zinc-600 dark:text-zinc-400">{savedNote}</span>}
+          {unsaved && <span className="text-sm text-amber-700 dark:text-amber-400">고친 내용이 아직 저장되지 않았어요.</span>}
         </div>
       </section>
 

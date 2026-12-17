@@ -5,6 +5,7 @@ import {
   LIMITS,
   TARGET_FOCUS,
   TARGETS,
+  contentProblems,
   createRateLimiter,
   limitProblems,
   missingRequired,
@@ -169,13 +170,14 @@ export async function POST(request: Request) {
       return Response.json({ error: "AI가 이 요청에는 글을 쓰지 않았어요. 상황 문장을 바꿔 다시 시도해 주세요." }, { status: 422 });
     }
 
-    // 분량 규칙을 넘으면 한 번만 다시 쓰게 한다
-    let problems = limitProblems(type, result.draft);
+    // 분량·숫자·과장 표현·강조점 규칙을 어기면 한 번만 다시 쓰게 하고, 그래도 어기면 경고로 보여 준다
+    const check = (d: Draft) => [...limitProblems(type, d), ...contentProblems(d, profile, situation, target)];
+    let problems = check(result.draft);
     if (problems.length > 0) {
       const retry = await writeDraft(profile, type, target, situation, problems.join(" "));
       if (!("refusal" in retry)) {
         result = retry;
-        problems = limitProblems(type, retry.draft);
+        problems = check(retry.draft);
       }
     }
 

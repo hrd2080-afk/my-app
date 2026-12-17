@@ -10,7 +10,7 @@
 
 - 기술 스택은 PRD 8번에 정한 대로 **Next.js로 고정**한다. 다른 프레임워크로 바꾸거나 마이그레이션을 제안하지 않는다.
 - 배포는 **Vercel**을 사용한다. 배포 주소: https://my-app-dusky-zeta-21.vercel.app (Vercel 팀 `hrd2080-5834s-projects`, 프로젝트 `my-app`)
-- AI 글 작성은 Anthropic SDK(`@anthropic-ai/sdk`)로 서버 쪽 코드에서만 호출한다. 키 이름은 `ANTHROPIC_API_KEY`이며 `NEXT_PUBLIC_`을 붙이지 않는다.
+- AI 글 작성은 OpenAI SDK(`openai`, 모델 `gpt-6.2-sol`)로 서버 쪽 코드에서만 호출한다. 키 이름은 `OPENAI_API_KEY`이며 `NEXT_PUBLIC_`을 붙이지 않는다. (Anthropic 크레딧이 없어 Claude API에서 바꿨다)
 - 이 Next.js 버전은 예전과 다른 점이 많으므로, 코드를 쓰기 전에 `node_modules/next/dist/docs/`의 관련 문서를 확인한다 (AGENTS.md 참고).
 
 ## 폴더 구조
@@ -19,10 +19,11 @@
 |---|---|
 | `app/page.tsx` | 화면 (must 1 서비스 정보 등록, must 2 초안 작성) |
 | `app/api/generate/route.ts` | AI에게 초안을 요청하는 서버 API |
-| `lib/salesmate.ts` | 화면과 서버가 함께 쓰는 규칙 (필수 항목, 분량, 대상별 강조점) |
+| `lib/salesmate.ts` | 화면과 서버가 함께 쓰는 규칙 (필수 항목, 분량, 대상별 강조점, 숫자·과장 표현 검사, 요금 보호 제한) |
+| `lib/salesmate.test.ts` | 위 규칙의 자동 테스트 (`npm test`) |
 | `PRD.md` | 서비스 기획서 |
 
-자주 쓰는 명령: `npm run dev`(개발 서버), `npm run build`(빌드 확인), `npm run lint`(코드 검사)
+자주 쓰는 명령: `npm run dev`(개발 서버), `npm run build`(빌드 확인), `npm run lint`(코드 검사), `npm test`(규칙 테스트)
 
 ## 작업 규칙
 

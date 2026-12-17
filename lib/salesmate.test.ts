@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   EMPTY_PROFILE,
+  contentProblems,
   createRateLimiter,
   limitProblems,
   missingRequired,
@@ -61,4 +62,15 @@ test("요금 보호: 10분에 10번까지만 허용하고, 시간이 지나면 �
   assert.equal(allow("a", 1000), false);
   assert.equal(allow("b", 1000), true);
   assert.equal(allow("a", 10 * 60 * 1000), true);
+});
+test("내용 규칙: 정보·상황의 숫자와 강조점만 쓰면 통과", () => {
+  const d = { subject: "", body: "주 2회, 30평 기준 월 45만 원부터. 첫 달 10% 할인, 위생 관리까지.", hashtags: [] };
+  assert.deepEqual(contentProblems(d, fullProfile, "첫 달 10% 할인", "병원"), []);
+});
+
+test("내용 규칙: 지어낸 숫자·과장 표현·강조점 빠짐을 모두 잡는다", () => {
+  const d = { subject: "", body: "고객 500곳이 선택한 업계 1위 청소", hashtags: [] };
+  const problems = contentProblems(d, fullProfile, "개원 준비", "학원");
+  assert.equal(problems.length, 3);
+  assert.match(problems[0], /500/);
 });

@@ -26,6 +26,16 @@ export const TARGET_FOCUS: Record<Target, string> = {
   학원: "수업 일정에 맞춘 시간",
 };
 
+// 강조점이 글에 들어갔는지 확인할 때 찾는 낱말 (하나라도 있으면 들어간 것으로 본다)
+export const FOCUS_KEYWORDS: Record<Target, string[]> = {
+  병원: ["위생", "감염"],
+  사무실: ["업무 시간 외", "업무시간 외", "퇴근 후", "업무 전", "출근 전"],
+  학원: ["수업 일정", "수업 시간", "수업에"],
+};
+
+// PRD 5번 must 2: 확인할 수 없는 과장 표현
+export const HYPE_WORDS = ["최고", "최초", "1위", "100%", "완벽", "무조건", "보장"];
+
 export type ServiceProfile = {
   cycle: string; // 청소 주기 (필수)
   price: string; // 가격 (필수)
@@ -112,5 +122,32 @@ export function limitProblems(type: DocType, d: Draft): string[] {
     problems.push(`해시태그가 ${d.hashtags.length}개로, ${limit.hashtags}개 제한을 넘었어요.`);
   }
   if (type === "email" && !d.subject.trim()) problems.push("메일 제목이 비어 있어요.");
+  return problems;
+}
+
+// PRD 5번 must 2의 내용 규칙: 지어낸 숫자, 과장 표현, 대상별 강조점 빠짐을 찾아 문장으로 돌려준다
+// 숫자는 서비스 정보나 사용자가 적은 상황에 있는 것만 허용한다
+export function contentProblems(
+  d: Draft,
+  profile: ServiceProfile,
+  situation: string,
+  target: Target,
+): string[] {
+  const problems: string[] = [];
+  const text = [d.subject, d.body, ...d.hashtags].join("\n");
+
+  const given = [profile.cycle, profile.price, profile.region, profile.strengths, profile.tone, situation].join("\n");
+  const allowed = new Set(given.match(/\d+/g) ?? []);
+  const invented = [...new Set(text.match(/\d+/g) ?? [])].filter((n) => !allowed.has(n));
+  if (invented.length > 0) {
+    problems.push(`서비스 정보나 상황에 없는 숫자(${invented.join(", ")})가 들어 있어요.`);
+  }
+
+  const hype = HYPE_WORDS.filter((w) => text.includes(w));
+  if (hype.length > 0) problems.push(`과장 표현(${hype.join(", ")})이 들어 있어요.`);
+
+  if (!FOCUS_KEYWORDS[target].some((k) => text.includes(k))) {
+    problems.push(`${target} 고객에게 맞는 강조점("${TARGET_FOCUS[target]}")이 빠졌어요.`);
+  }
   return problems;
 }
